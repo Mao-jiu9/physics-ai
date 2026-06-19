@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>声音特性·AI互动课堂</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .container {
+            width: 90%;
+            max-width: 700px;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(15px);
+            border-radius: 30px;
+            padding: 25px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        .bot-avatar {
+            width: 60px;
+            height: 60px;
+            background: #ffd966;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            box-shadow: 0 0 20px rgba(255,217,102,0.7);
+        }
+        .score-box {
+            background: #fff3cd;
+            border-radius: 20px;
+            padding: 8px 20px;
+            font-weight: bold;
+            color: #8a6d14;
+            font-size: 18px;
+        }
+        .chat-area {
+            background: rgba(255,255,255,0.2);
+            border-radius: 20px;
+            padding: 20px;
+            min-height: 350px;
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            overflow-y: auto;
+            max-height: 50vh;
+        }
+        .message {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .message.bot {
+            justify-content: flex-start;
+        }
+        .message.user {
+            justify-content: flex-end;
+        }
+        .bubble {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 20px;
+            font-size: 16px;
+            line-height: 1.4;
+        }
+        .bot .bubble {
+            background: #ffffff;
+            color: #333;
+            border-bottom-left-radius: 5px;
+        }
+        .user .bubble {
+            background: #ffe082;
+            color: #333;
+            border-bottom-right-radius: 5px;
+        }
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 5px;
+        }
+        .option-btn, .input-submit, .action-btn {
+            background: #ffffffcc;
+            border: none;
+            border-radius: 15px;
+            padding: 10px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+        }
+        .option-btn:hover, .input-submit:hover, .action-btn:hover {
+            background: white;
+            transform: scale(1.02);
+        }
+        .input-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 5px;
+        }
+        .input-row input {
+            flex: 1;
+            padding: 10px;
+            border-radius: 15px;
+            border: none;
+            font-size: 16px;
+        }
+        .footer {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        #userQuestion {
+            flex: 1;
+            padding: 12px 15px;
+            border-radius: 25px;
+            border: none;
+            font-size: 16px;
+        }
+        #askBtn {
+            background: #ffd966;
+            border: none;
+            border-radius: 25px;
+            padding: 12px 25px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        #askBtn:hover { background: #ffc107; }
+        .restart-btn {
+            background: #ffffff44;
+            border: 1px solid white;
+            color: white;
+            border-radius: 25px;
+            padding: 8px 15px;
+            cursor: pointer;
+        }
+        .hidden { display: none; }
+        .correct { color: #28a745; font-weight: bold; }
+        .incorrect { color: #dc3545; font-weight: bold; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div class="bot-avatar">🤖</div>
+        <div style="color:white; font-weight:bold; font-size:18px;">小悟物理博士·课堂挑战</div>
+        <div class="score-box">⭐ <span id="scoreDisplay">0</span></div>
+    </div>
+    <div class="chat-area" id="chatArea"></div>
+    <div class="footer" id="inputFooter">
+        <input type="text" id="userQuestion" placeholder="自由提问：如“音调与什么有关？”" />
+        <button id="askBtn">提问AI</button>
+        <button class="restart-btn" onclick="restartChallenge()">↺ 重新开始</button>
+    </div>
+</div>
+<script>
+    (function() {
+        const chatArea = document.getElementById('chatArea');
+        const userQuestion = document.getElementById('userQuestion');
+        const askBtn = document.getElementById('askBtn');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+
+        let currentStep = 0;
+        let score = 0;
+        let answered = false; // 当前题目是否已经回答
+        const synth = window.speechSynthesis;
+
+        // 题目定义
+        const questions = [
+            {
+                type: 'choice',
+                text: '🔊 第一关：听声音辨特性<br>“蚊子嗡嗡声”与“重锤敲鼓声”主要反映了声音的哪个特性？',
+                options: ['A. 音调', 'B. 响度', 'C. 音色', 'D. 频率'],
+                correct: 1, // B. 响度
+                explanation: '蚊子声细小，敲鼓声洪亮，体现声音的强弱——即响度。'
+            },
+            {
+                type: 'choice',
+                text: '🎵 第二关：钢琴与二胡演奏同一音符，我们仍能区分，这主要依靠？',
+                options: ['A. 音调', 'B. 响度', 'C. 音色', 'D. 传播速度'],
+                correct: 2, // C. 音色
+                explanation: '不同乐器材料和结构不同，发出的声音品质不同，即音色。“闻其声知其人”也是这个道理。'
+            },
+            {
+                type: 'fill',
+                text: '📝 第三关：填空<br>声音的响度由______决定，音调由______决定。',
+                answers: ['振幅', '频率'], // 第一个空：振幅；第二个空：频率
+                hints: ['响度→振幅；音调→频率', '记住：大振幅大声响，高频率高音调。'],
+                explanation: '响度决定于振幅，音调决定于频率。这是核心结论！'
+            },
+            {
+                type: 'dualFill',
+                text: '🔨 第四关：应用挑战<br>“用大小不同的力敲同一音叉”改变的是______；“用相同力敲长短不同的铁钉”改变的是______。',
+                answers: ['响度', '音调'],
+                explanation: '力大→振幅大→响度大；铁钉短→振动快→频率高→音调高。'
+            }
+        ];
+
+        function speak(text) {
+            if (synth.speaking) synth.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'zh-CN';
+            utter.rate = 1.1;
+            synth.speak(utter);
+        }
+
+        function addMessage(role, content) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'message ' + role;
+            const bubble = document.createElement('div');
+            bubble.className = 'bubble';
+            bubble.innerHTML = content;
+            msgDiv.appendChild(bubble);
+            chatArea.appendChild(msgDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function updateScore(points) {
+            score += points;
+            scoreDisplay.textContent = score;
+        }
+
+        function renderQuestion(q) {
+            answered = false;
+            if (q.type === 'choice') {
+                let optionsHtml = '<div class="options-grid">';
+                q.options.forEach((opt, idx) => {
+                    optionsHtml += `<button class="option-btn" onclick="handleChoice(${idx})">${opt}</button>`;
+                });
+                optionsHtml += '</div>';
+                addMessage('bot', q.text + optionsHtml);
+            } else if (q.type === 'fill') {
+                let inputHtml = `
+                    <div class="input-row">
+                        <input type="text" id="fillAnswer1" placeholder="第一空" />
+                        <input type="text" id="fillAnswer2" placeholder="第二空" />
+                        <button class="input-submit" onclick="handleFill()">提交</button>
+                    </div>`;
+                addMessage('bot', q.text + inputHtml);
+            } else if (q.type === 'dualFill') {
+                let inputHtml = `
+                    <div class="input-row">
+                        <input type="text" id="dual1" placeholder="第一空" />
+                        <input type="text" id="dual2" placeholder="第二空" />
+                        <button class="input-submit" onclick="handleDualFill()">提交</button>
+                    </div>`;
+                addMessage('bot', q.text + inputHtml);
+            }
+        }
+
+        function showNextQuestion() {
+            if (currentStep < questions.length) {
+                renderQuestion(questions[currentStep]);
+            } else {
+                addMessage('bot', `🎉 挑战完成！你一共获得了 ⭐${score} 颗星。<br>太棒了！还想继续提问吗？在下方输入任何物理问题。`);
+                document.getElementById('inputFooter').classList.remove('hidden');
+                speak('挑战完成！你很厉害！');
+            }
+        }
+
+        // 处理选择题
+        window.handleChoice = function(idx) {
+            if (answered) return;
+            answered = true;
+            const q = questions[currentStep];
+            const isCorrect = (idx === q.correct);
+            const userAnswer = q.options[idx];
+            addMessage('user', userAnswer);
+            if (isCorrect) {
+                addMessage('bot', '✅ <span class="correct">正确！</span>' + q.explanation);
+                updateScore(1);
+                speak('回答正确！' + q.explanation);
+            } else {
+                addMessage('bot', '❌ <span class="incorrect">再想想哦。</span>' + q.explanation + '<br>正确答案是：' + q.options[q.correct]);
+                speak('不对哦。' + q.explanation);
+            }
+            currentStep++;
+            setTimeout(showNextQuestion, 1000);
+        };
+
+        // 处理普通双填空
+        window.handleFill = function() {
+            if (answered) return;
+            const ans1 = document.getElementById('fillAnswer1')?.value.trim();
+            const ans2 = document.getElementById('fillAnswer2')?.value.trim();
+            if (!ans1 || !ans2) { alert('请填写两个空'); return; }
+            answered = true;
+            const q = questions[currentStep];
+            const userAnsStr = ans1 + '、' + ans2;
+            addMessage('user', userAnsStr);
+            const correct1 = q.answers[0];
+            const correct2 = q.answers[1];
+            const match1 = ans1.includes(correct1) || correct1.includes(ans1);
+            const match2 = ans2.includes(correct2) || correct2.includes(ans2);
+            if (match1 && match2) {
+                addMessage('bot', '✅ <span class="correct">全对！</span>' + q.explanation);
+                updateScore(1);
+                speak('漂亮！' + q.explanation);
+            } else {
+                let feedback = '❌ 不完全正确。<br>';
+                if (!match1) feedback += `第一空应为“${correct1}”；`;
+                if (!match2) feedback += `第二空应为“${correct2}”；`;
+                feedback += q.explanation;
+                addMessage('bot', feedback);
+                speak('有错误。' + feedback);
+            }
+            currentStep++;
+            setTimeout(showNextQuestion, 1000);
+        };
+
+        // 处理应用双空
+        window.handleDualFill = function() {
+            if (answered) return;
+            const a1 = document.getElementById('dual1')?.value.trim();
+            const a2 = document.getElementById('dual2')?.value.trim();
+            if (!a1 || !a2) { alert('两个空都要填哦'); return; }
+            answered = true;
+            const q = questions[currentStep];
+            addMessage('user', a1 + '、' + a2);
+            const corrects = q.answers;
+            const c1 = corrects[0], c2 = corrects[1];
+            const ok1 = a1.includes(c1) || c1.includes(a1);
+            const ok2 = a2.includes(c2) || c2.includes(a2);
+            if (ok1 && ok2) {
+                addMessage('bot', '✅ <span class="correct">完全正确！</span>' + q.explanation);
+                updateScore(1);
+                speak('正确！' + q.explanation);
+            } else {
+                let fb = '❌ 再分析一下：<br>';
+                if (!ok1) fb += '力大小→振幅→响度，所以第一空是“响度”；';
+                if (!ok2) fb += '铁钉长短→振动快慢→频率→音调，所以第二空是“音调”。';
+                fb += q.explanation;
+                addMessage('bot', fb);
+                speak(fb);
+            }
+            currentStep++;
+            setTimeout(showNextQuestion, 1000);
+        };
+
+        // AI知识库问答（模拟智能）
+        const knowledgeBase = [
+            { keywords: ['音调','高音','低音','频率','振动快慢','尖锐','低沉'], answer: '音调由振动频率决定：频率高，音调高（声音尖细）；频率低，音调低（声音低沉）。女高音频率高，男低音频率低。' },
+            { keywords: ['响度','大声','小声','振幅','用力','敲击','距离'], answer: '响度由振幅和距离决定。振幅越大，响度越大；离声源越近，响度越大。敲鼓用力大，振幅大，声音响。' },
+            { keywords: ['音色','不同乐器','辨人','材料','结构'], answer: '音色由发声体的材料和结构决定。不同乐器、不同人声带不同，所以音色不同。这就是我们能分辨钢琴和二胡的原因。' },
+            { keywords: ['录音','自己的声音','不一样'], answer: '自己听自己说话时，声音通过骨传导和空气传导混合，音色更丰满；听录音只有空气传导，所以觉得不一样，这是正常现象。' },
+            { keywords: ['超声波','次声波','蝙蝠','B超'], answer: '超声波频率高于20000Hz，人耳听不见，可用于测距、清洗、B超。蝙蝠利用超声波回声定位。' },
+            { keywords: ['声音传播','真空','介质'], answer: '声音的传播需要介质（固体、液体、气体），真空不能传声。月球上宇航员需用无线电通话。' },
+            { keywords: ['噪声','减弱','控制'], answer: '减弱噪声的途径：在声源处减弱（禁鸣）、在传播过程中减弱（隔音墙）、在人耳处减弱（耳塞）。' }
+        ];
+
+        function aiReply(question) {
+            const q = question.toLowerCase();
+            for (let item of knowledgeBase) {
+                if (item.keywords.some(kw => q.includes(kw))) {
+                    return item.answer;
+                }
+            }
+            return '这是个好问题！但我的知识库还在成长中。你可以试试问“音调与什么有关”“为什么录音不一样”“超声波是什么”等。';
+        }
+
+        function handleAsk() {
+            const qText = userQuestion.value.trim();
+            if (!qText) return;
+            addMessage('user', qText);
+            const answer = aiReply(qText);
+            setTimeout(() => {
+                addMessage('bot', answer);
+                speak(answer);
+            }, 300);
+            userQuestion.value = '';
+        }
+
+        askBtn.addEventListener('click', handleAsk);
+        userQuestion.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleAsk();
+        });
+
+        function restartChallenge() {
+            chatArea.innerHTML = '';
+            currentStep = 0;
+            score = 0;
+            scoreDisplay.textContent = '0';
+            answered = false;
+            addMessage('bot', '👋 欢迎来到声音特性AI课堂！<br>我是小悟博士，将带你完成4关挑战，答对得⭐。<br>下方也可以随时向我提问哦！');
+            speak('欢迎！让我们开始挑战吧。');
+            setTimeout(showNextQuestion, 1200);
+        }
+
+        window.restartChallenge = restartChallenge;
+
+        // 初始化
+        restartChallenge();
+    })();
+</script>
+</body>
+</html>
